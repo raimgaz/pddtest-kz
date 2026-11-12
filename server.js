@@ -1,4 +1,5 @@
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
 
@@ -19,6 +20,13 @@ const MIME_TYPES = {
 
 const server = http.createServer((req, res) => {
   const safeUrl = decodeURIComponent((req.url || "/").split("?")[0]);
+
+  // Lightweight endpoint for UptimeRobot / cron-job.org / self-ping
+  if (safeUrl === "/health" || safeUrl === "/ping") {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("OK");
+  }
+
   let filePath = path.join(ROOT, safeUrl === "/" ? "index.html" : safeUrl);
 
   if (!filePath.startsWith(ROOT)) {
@@ -46,4 +54,20 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`PDDTest server running on port ${PORT}`);
+
+  // Render automatically provides RENDER_EXTERNAL_URL (e.g. https://your-app.onrender.com)
+  const externalUrl = process.env.RENDER_EXTERNAL_URL;
+  if (externalUrl) {
+    const pingUrl = `${externalUrl.replace(/\/$/, "")}/health`;
+    console.log(`Keep-alive enabled: pinging ${pingUrl} every 14 minutes`);
+    setInterval(() => {
+      https
+        .get(pingUrl, (res) => {
+          res.resume();
+        })
+        .on("error", (err) => {
+          console.error("Keep-alive ping error:", err.message);
+        });
+    }, 14 * 60 * 1000); // 14 minutes
+  }
 });
