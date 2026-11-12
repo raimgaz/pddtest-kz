@@ -1,0 +1,13 @@
+{
+  "name": "pddtest-kz-offline",
+  "version": "1.0.0",
+  "description": "PDDTest.KZ — Тренажер ПДД РК (400 вопросов)",
+  "main": "server.js",
+  "scripts": {
+    "build": "echo \"Build complete\"",
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

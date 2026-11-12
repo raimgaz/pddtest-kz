@@ -1,0 +1,7 @@
+node_modules/
+pdd_data/videos/
+pdd_data/pdd.db
+pdd_data/questions.json
+*.bat
+*.py
+.DS_Store
