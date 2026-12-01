@@ -5,6 +5,12 @@
   const AUTH_TOKEN_KEY = "pdd_kz_auth_token_v1";
   const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
+  // Allow the short static URL (pddtest-kz.onrender.com) to talk seamlessly to the Node API backend
+  const API_BASE =
+    window.location.hostname === "pddtest-kz.onrender.com"
+      ? "https://pddtest-kz-o677.onrender.com"
+      : "";
+
   let ALL_QUESTIONS = [];
   let currentUser = null;
   let authToken = null;
@@ -234,7 +240,8 @@
       options.auth ? getAuthHeaders() : {},
       options.headers || {}
     );
-    const resp = await fetch(url, {
+    const fullUrl = url.startsWith("/") ? `${API_BASE}${url}` : url;
+    const resp = await fetch(fullUrl, {
       method: options.method || "GET",
       headers,
       body: options.body ? JSON.stringify(options.body) : undefined,

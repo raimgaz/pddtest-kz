@@ -31,9 +31,9 @@
           <div id="admin-login-error" class="alert-error hidden"></div>
 
           <form id="admin-login-form" class="form-stack">
-            <div class="field">
-              <label for="input-api-url" class="field-label">Адрес основного сайта (API)</label>
-              <input id="input-api-url" type="url" class="field-input" placeholder="https://pddtest-kz.onrender.com" required />
+            <div id="api-url-field" class="field hidden">
+              <label for="input-api-url" class="field-label">Адрес сервера (API)</label>
+              <input id="input-api-url" type="url" class="field-input" placeholder="https://pddtest-kz-o677.onrender.com" />
             </div>
 
             <div class="field">
@@ -53,6 +53,10 @@
                 <path d="m12 5 7 7-7 7"></path>
               </svg>
             </button>
+
+            <div style="text-align:center; margin-top:4px;">
+              <button id="btn-toggle-api-url" type="button" class="btn-link" style="color:#64748b; font-weight:500;">Изменить адрес сервера</button>
+            </div>
           </form>
         </div>
       </div>

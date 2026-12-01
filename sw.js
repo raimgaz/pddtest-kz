@@ -1,4 +1,4 @@
-const CACHE_NAME = "pddtest-kz-v2";
+const CACHE_NAME = "pddtest-kz-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",

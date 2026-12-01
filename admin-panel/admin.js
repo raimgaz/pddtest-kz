@@ -14,6 +14,8 @@
   const loginScreen = document.getElementById("admin-login-screen");
   const adminApp = document.getElementById("admin-app");
   const loginForm = document.getElementById("admin-login-form");
+  const apiUrlField = document.getElementById("api-url-field");
+  const btnToggleApiUrl = document.getElementById("btn-toggle-api-url");
   const inputApiUrl = document.getElementById("input-api-url");
   const inputAdminLogin = document.getElementById("input-admin-login");
   const inputAdminPass = document.getElementById("input-admin-pass");
@@ -67,9 +69,6 @@
   }
 
   function guessDefaultApiUrl() {
-    const saved = localStorage.getItem(STORAGE_API_KEY);
-    if (saved) return normalizeUrl(saved);
-    if (window.PDD_DEFAULT_API_URL) return normalizeUrl(window.PDD_DEFAULT_API_URL);
     if (
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1" ||
@@ -77,7 +76,20 @@
     ) {
       return "http://localhost:3000";
     }
+    const saved = localStorage.getItem(STORAGE_API_KEY);
+    if (saved) return normalizeUrl(saved);
+    if (window.PDD_DEFAULT_API_URL) return normalizeUrl(window.PDD_DEFAULT_API_URL);
     return "";
+  }
+
+  function getStudentSiteUrl() {
+    if (
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    ) {
+      return "http://localhost:3000";
+    }
+    return normalizeUrl(window.PDD_STUDENT_SITE_URL || apiUrl);
   }
 
   function showToast(msg) {
@@ -324,11 +336,15 @@
   }
 
   // ==================== EVENTS ====================
+  btnToggleApiUrl.addEventListener("click", () => {
+    apiUrlField.classList.toggle("hidden");
+  });
+
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     loginError.classList.add("hidden");
 
-    apiUrl = normalizeUrl(inputApiUrl.value);
+    apiUrl = normalizeUrl(inputApiUrl.value) || guessDefaultApiUrl();
     const login = inputAdminLogin.value.trim();
     const password = inputAdminPass.value;
 
@@ -407,7 +423,7 @@
       const expLabel = expiresAt ? `Действует до: ${formatDate(expiresAt)}\n` : "";
       const message =
         `Доступ к тренажёру ПДД РК:\n` +
-        `Сайт: ${apiUrl}\n` +
+        `Сайт: ${getStudentSiteUrl()}\n` +
         `Логин: ${res.data.user.login}\n` +
         `Пароль: ${password}\n` +
         expLabel +
