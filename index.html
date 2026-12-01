@@ -3,15 +3,83 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>PDDTest.KZ — Оффлайн система подготовки к СпецЦОН РК</title>
+  <title>PDDTest.KZ — Система подготовки к СпецЦОН РК</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
+  <!-- ==================== SCREEN 0: AUTH / LOGIN GATE ==================== -->
+  <main id="screen-login" class="auth-shell">
+    <div class="auth-card-wrap">
+      <div class="auth-brand-row">
+        <div class="brand-mark auth-brand-mark">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="2.5"></circle>
+            <path d="M12 3v6.5M4.2 16.5l5.6-3.2M19.8 16.5l-5.6-3.2"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="auth-brand-title">PDDTest<span class="brand-dot">.KZ</span></div>
+          <div class="auth-brand-sub">Личный кабинет подготовки к СпецЦОН РК</div>
+        </div>
+      </div>
+
+      <div class="bezel-outer">
+        <div class="bezel-inner auth-card">
+          <div class="auth-card-head">
+            <h1 class="auth-heading">Вход в аккаунт</h1>
+            <p class="auth-subtext">Введите логин и пароль, выданные администратором</p>
+          </div>
+
+          <div id="login-error-box" class="auth-error-box hidden" role="alert"></div>
+
+          <form id="login-form" class="auth-form" autocomplete="on">
+            <div class="form-field">
+              <label for="input-login" class="form-label">Логин</label>
+              <input id="input-login" name="username" type="text" class="form-input" placeholder="Например: alikhan" autocomplete="username" required />
+            </div>
+
+            <div class="form-field">
+              <label for="input-password" class="form-label">Пароль</label>
+              <div class="password-input-wrap">
+                <input id="input-password" name="password" type="password" class="form-input" placeholder="Введите пароль" autocomplete="current-password" required />
+                <button id="btn-toggle-pass" type="button" class="btn-pass-eye" aria-label="Показать или скрыть пароль">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <button id="btn-login-submit" type="submit" class="btn-auth-submit">
+              <span id="btn-login-label">Войти в тренажёр</span>
+              <span class="btn-circle-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14"></path>
+                  <path d="m12 5 7 7-7 7"></path>
+                </svg>
+              </span>
+            </button>
+          </form>
+
+          <div class="auth-device-notice">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect>
+              <path d="M12 18h.01"></path>
+            </svg>
+            <span>Защита от передачи доступа: к одному аккаунту можно привязать <strong>не более 1 устройства</strong>.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
   <!-- ==================== TOP NAVIGATION BAR ==================== -->
-  <header class="topbar-shell">
+  <header id="app-topbar" class="topbar-shell hidden">
     <div class="topbar-inner">
       <div class="brand-cluster" id="btn-brand-home" role="button" tabindex="0" title="На главную">
         <div class="brand-mark">
@@ -23,7 +91,7 @@
         </div>
         <div class="brand-text-wrap">
           <span class="brand-title">PDDTest<span class="brand-dot">.KZ</span></span>
-          <span class="brand-subtitle">Оффлайн база СпецЦОН • 400 вопросов</span>
+          <span id="brand-subtitle-count" class="brand-subtitle">База СпецЦОН • загрузка...</span>
         </div>
       </div>
 
@@ -36,12 +104,24 @@
           <span class="btn-search-label">База знаний и поиск</span>
           <kbd class="kbd-hint">Ctrl K</kbd>
         </button>
+
+        <div class="user-session-pill">
+          <span class="user-status-dot" title="Устройство привязано"></span>
+          <span id="topbar-user-login" class="topbar-user-login"></span>
+          <button id="btn-logout" class="btn-logout-icon" type="button" title="Выйти из аккаунта">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   </header>
 
   <!-- ==================== SCREEN 1: DASHBOARD ==================== -->
-  <main id="screen-dashboard" class="app-container">
+  <main id="screen-dashboard" class="app-container hidden">
     
     <!-- Top Asymmetric Bento Grid -->
     <div class="dashboard-bento">
@@ -100,7 +180,7 @@
 
       </div>
 
-      <!-- Right Column: Советы для вас (Category Accuracy & Weak Spots) -->
+      <!-- Right Column: Советы для вас -->
       <div class="bezel-outer bento-right-col">
         <div class="bezel-inner card-advice">
           <div class="advice-header-row">
@@ -110,9 +190,7 @@
             </div>
             <span class="metric-pill">Аналитика тем</span>
           </div>
-          <div id="advice-list" class="advice-list">
-            <!-- Populated dynamically by app.js -->
-          </div>
+          <div id="advice-list" class="advice-list"></div>
         </div>
       </div>
 
@@ -205,22 +283,9 @@
             <div class="select-wrapper">
               <select id="select-question-set" class="subopt-select">
                 <option value="random40">Случайные 40 вопросов (экзаменационный микс)</option>
-                <option value="all400">Все 400 вопросов подряд (полный марафон 1–400)</option>
-                <optgroup label="Билеты по 40 вопросов (все 400 без повторов)">
-                  <option value="ticket-1">Билет №1 (вопросы 1–40)</option>
-                  <option value="ticket-2">Билет №2 (вопросы 41–80)</option>
-                  <option value="ticket-3">Билет №3 (вопросы 81–120)</option>
-                  <option value="ticket-4">Билет №4 (вопросы 121–160)</option>
-                  <option value="ticket-5">Билет №5 (вопросы 161–200)</option>
-                  <option value="ticket-6">Билет №6 (вопросы 201–240)</option>
-                  <option value="ticket-7">Билет №7 (вопросы 241–280)</option>
-                  <option value="ticket-8">Билет №8 (вопросы 281–320)</option>
-                  <option value="ticket-9">Билет №9 (вопросы 321–360)</option>
-                  <option value="ticket-10">Билет №10 (вопросы 361–400)</option>
-                </optgroup>
-                <optgroup id="optgroup-categories" label="Отдельные темы ПДД РК">
-                  <!-- Populated dynamically -->
-                </optgroup>
+                <option id="opt-all-questions" value="all">Все вопросы подряд (полный марафон)</option>
+                <optgroup id="optgroup-tickets" label="Билеты по 40 вопросов (без повторов)"></optgroup>
+                <optgroup id="optgroup-categories" label="Отдельные темы ПДД РК"></optgroup>
               </select>
             </div>
           </div>
@@ -255,7 +320,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
-            <span>Чат с преподавателем (Справочник 400 вопросов)</span>
+            <span id="btn-search-bottom-label">Справочник по всей базе вопросов</span>
           </button>
         </div>
       </section>
@@ -416,12 +481,12 @@
     </div>
   </section>
 
-  <!-- ==================== MODAL: SEARCH ALL 400 QUESTIONS ==================== -->
+  <!-- ==================== MODAL: SEARCH ALL QUESTIONS ==================== -->
   <div id="modal-search" class="modal-backdrop hidden">
     <div class="modal-window">
       <div class="modal-header">
         <div>
-          <div class="modal-title">Справочник ПДД РК — Все 400 экзаменационных вопросов</div>
+          <div id="modal-search-title" class="modal-title">Справочник ПДД РК — База экзаменационных вопросов</div>
           <div class="modal-subtitle">Ищите по любому слову, теме, номеру вопроса или пункту правил</div>
         </div>
         <button id="btn-close-modal" class="btn-close-modal" type="button" aria-label="Закрыть">&times;</button>
@@ -433,8 +498,6 @@
     </div>
   </div>
 
-  <!-- Load offline 400 questions database -->
-  <script src="pdd_data/questions_data.js"></script>
   <script src="app.js"></script>
   <script>
     if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {

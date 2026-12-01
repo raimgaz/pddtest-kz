@@ -1,9 +1,34 @@
+databases:
+  - name: pddtest-db
+    plan: free
+
 services:
+  # 1. Основной сайт для учеников + Backend API (авторизация, 1 устройство, 1402 вопроса)
   - type: web
     name: pddtest-kz
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pddtest-db
+          property: connectionString
+      - key: ADMIN_LOGIN
+        value: admin
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: ADMIN_SECRET
+        generateValue: true
+
+  # 2. Отдельный сайт: Админ-панель управления аккаунтами
+  - type: web
+    name: pddtest-kz-admin
     runtime: static
-    buildCommand: echo "Static build ready"
-    staticPublishPath: .
+    buildCommand: echo "Admin panel static ready"
+    staticPublishPath: admin-panel
     routes:
       - type: rewrite
         source: /*

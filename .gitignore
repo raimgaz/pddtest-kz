@@ -1,7 +1,11 @@
 node_modules/
+data/
 pdd_data/videos/
 pdd_data/pdd.db
 pdd_data/questions.json
+pdd_data/questions_data.js
 *.bat
 *.py
+!sync_questions.py
 .DS_Store
+.env

@@ -1,14 +1,84 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "pdd_kz_offline_stats_v1";
+  const DEVICE_ID_KEY = "pdd_kz_device_id_v1";
+  const AUTH_TOKEN_KEY = "pdd_kz_auth_token_v1";
   const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-  const ALL_QUESTIONS = Array.isArray(window.PDD_QUESTIONS) ? window.PDD_QUESTIONS : [];
+  let ALL_QUESTIONS = [];
+  let currentUser = null;
+  let authToken = null;
+  let heartbeatTimer = null;
+
+  // ==================== DEVICE IDENTITY (1-DEVICE LOCK) ====================
+  function readCookie(name) {
+    const match = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function writeCookie(name, value, days) {
+    const maxAge = days * 24 * 60 * 60;
+    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  }
+
+  function generateUuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "dev-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function getOrCreateDeviceId() {
+    let id = "";
+    try {
+      id = localStorage.getItem(DEVICE_ID_KEY) || "";
+    } catch (_) {}
+    if (!id) {
+      id = readCookie("pdd_device_id") || "";
+    }
+    if (!id || id.length < 8) {
+      id = generateUuid();
+    }
+    try {
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    } catch (_) {}
+    writeCookie("pdd_device_id", id, 3650);
+    return id;
+  }
+
+  function detectDeviceLabel() {
+    const ua = navigator.userAgent || "";
+    let os = "Устройство";
+    if (/iPhone/i.test(ua)) os = "iPhone";
+    else if (/iPad/i.test(ua)) os = "iPad";
+    else if (/Android/i.test(ua)) os = "Android";
+    else if (/Windows/i.test(ua)) os = "Windows";
+    else if (/Macintosh|Mac OS/i.test(ua)) os = "macOS";
+    else if (/Linux/i.test(ua)) os = "Linux";
+
+    let browser = "Браузер";
+    if (/YaBrowser/i.test(ua)) browser = "Яндекс.Браузер";
+    else if (/Edg\//i.test(ua)) browser = "Edge";
+    else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
+    else if (/CriOS|Chrome/i.test(ua)) browser = "Chrome";
+    else if (/FxiOS|Firefox/i.test(ua)) browser = "Firefox";
+    else if (/Safari/i.test(ua)) browser = "Safari";
+
+    return `${os} • ${browser}`;
+  }
+
+  const DEVICE_ID = getOrCreateDeviceId();
+  const DEVICE_LABEL = detectDeviceLabel();
+
+  // ==================== USER STATS PERSISTENCE ====================
+  function getStatsKey() {
+    const suffix = currentUser && currentUser.login ? currentUser.login : "guest";
+    return `pdd_kz_stats_v2_${suffix}`;
+  }
 
   function loadStats() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(getStatsKey());
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
@@ -21,7 +91,7 @@
         }
       }
     } catch (e) {
-      console.warn("Could not read localStorage:", e);
+      console.warn("Could not read stats:", e);
     }
     return {
       testsCompleted: 0,
@@ -33,20 +103,21 @@
 
   function saveStats() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appStats));
+      localStorage.setItem(getStatsKey(), JSON.stringify(appStats));
     } catch (e) {
-      console.warn("Could not save localStorage:", e);
+      console.warn("Could not save stats:", e);
     }
   }
 
   let appStats = loadStats();
 
+  // ==================== QUIZ SESSION STATE ====================
   let session = {
-    mode: "exam", // "exam" | "training" | "mistakes" | "review"
-    lang: "ru",   // "ru" | "kz" | "en"
+    mode: "exam",
+    lang: "ru",
     questions: [],
     currentIndex: 0,
-    userAnswers: {}, // { [index]: answerId }
+    userAnswers: {},
     instantFeedback: false,
     autoExpVideo: false,
     videoType: "question",
@@ -55,12 +126,29 @@
     finished: false
   };
 
-  // DOM Elements
+  // ==================== DOM ELEMENTS ====================
+  const screenLogin = document.getElementById("screen-login");
+  const appTopbar = document.getElementById("app-topbar");
   const screenDashboard = document.getElementById("screen-dashboard");
   const screenTest = document.getElementById("screen-test");
   const screenResults = document.getElementById("screen-results");
 
+  // Login DOM
+  const loginForm = document.getElementById("login-form");
+  const inputLogin = document.getElementById("input-login");
+  const inputPassword = document.getElementById("input-password");
+  const btnTogglePass = document.getElementById("btn-toggle-pass");
+  const btnLoginSubmit = document.getElementById("btn-login-submit");
+  const btnLoginLabel = document.getElementById("btn-login-label");
+  const loginErrorBox = document.getElementById("login-error-box");
+
+  // Topbar DOM
   const btnBrandHome = document.getElementById("btn-brand-home");
+  const brandSubtitleCount = document.getElementById("brand-subtitle-count");
+  const topbarUserLogin = document.getElementById("topbar-user-login");
+  const btnLogout = document.getElementById("btn-logout");
+
+  // Dashboard DOM
   const statTestsCompleted = document.getElementById("stat-tests-completed");
   const statAvgScore = document.getElementById("stat-avg-score");
   const statDonutArc = document.getElementById("stat-donut-arc");
@@ -71,6 +159,8 @@
   const btnWorkMistakes = document.getElementById("btn-work-mistakes");
 
   const selectQuestionSet = document.getElementById("select-question-set");
+  const optAllQuestions = document.getElementById("opt-all-questions");
+  const optgroupTickets = document.getElementById("optgroup-tickets");
   const optgroupCategories = document.getElementById("optgroup-categories");
   const chkInstantFeedback = document.getElementById("chk-instant-feedback");
   const chkAutoExpVideo = document.getElementById("chk-auto-exp-video");
@@ -78,6 +168,7 @@
   const btnResetStats = document.getElementById("btn-reset-stats");
   const btnOpenSearch = document.getElementById("btn-open-search");
   const btnOpenSearchBottom = document.getElementById("btn-open-search-bottom");
+  const btnSearchBottomLabel = document.getElementById("btn-search-bottom-label");
 
   // Test Screen DOM
   const btnBackDashboard = document.getElementById("btn-back-dashboard");
@@ -114,18 +205,202 @@
 
   // Search Modal DOM
   const modalSearch = document.getElementById("modal-search");
+  const modalSearchTitle = document.getElementById("modal-search-title");
   const btnCloseModal = document.getElementById("btn-close-modal");
   const inputSearchQ = document.getElementById("input-search-q");
   const modalSearchResults = document.getElementById("modal-search-results");
 
-  function init() {
-    populateCategoriesDropdown();
-    bindEvents();
-    syncModeRadioWithCheckboxes();
-    renderDashboard();
+  // ==================== AUTH & API HELPERS ====================
+  function showLoginError(msg) {
+    if (!msg) {
+      loginErrorBox.classList.add("hidden");
+      loginErrorBox.textContent = "";
+      return;
+    }
+    loginErrorBox.textContent = msg;
+    loginErrorBox.classList.remove("hidden");
   }
 
-  function populateCategoriesDropdown() {
+  function getAuthHeaders() {
+    return {
+      Authorization: `Bearer ${authToken || ""}`,
+      "X-Device-Id": DEVICE_ID
+    };
+  }
+
+  async function apiFetch(url, options = {}) {
+    const headers = Object.assign(
+      { "Content-Type": "application/json" },
+      options.auth ? getAuthHeaders() : {},
+      options.headers || {}
+    );
+    const resp = await fetch(url, {
+      method: options.method || "GET",
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: "no-store"
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { ok: resp.ok, status: resp.status, data };
+  }
+
+  function showLoginScreen(reasonMessage) {
+    stopTimer();
+    stopHeartbeat();
+    quizVideo.pause();
+    quizVideo.removeAttribute("src");
+    ALL_QUESTIONS = [];
+    currentUser = null;
+    authToken = null;
+    try {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    } catch (_) {}
+
+    appTopbar.classList.add("hidden");
+    screenDashboard.classList.add("hidden");
+    screenTest.classList.add("hidden");
+    screenResults.classList.add("hidden");
+    modalSearch.classList.add("hidden");
+    screenLogin.classList.remove("hidden");
+
+    showLoginError(reasonMessage || "");
+  }
+
+  async function enterAuthenticatedApp(token, user) {
+    authToken = token;
+    currentUser = user;
+    try {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } catch (_) {}
+
+    btnLoginSubmit.disabled = true;
+    btnLoginLabel.textContent = "Загрузка базы вопросов...";
+
+    const qRes = await apiFetch("/api/questions", { auth: true });
+    btnLoginSubmit.disabled = false;
+    btnLoginLabel.textContent = "Войти в тренажёр";
+
+    if (!qRes.ok || !Array.isArray(qRes.data)) {
+      showLoginScreen(qRes.data.error || "Не удалось загрузить базу вопросов.");
+      return;
+    }
+
+    ALL_QUESTIONS = qRes.data;
+    appStats = loadStats();
+
+    topbarUserLogin.textContent = currentUser.login;
+    updateDynamicQuestionLabels();
+    populateTicketsAndCategories();
+    renderDashboard();
+
+    screenLogin.classList.add("hidden");
+    screenTest.classList.add("hidden");
+    screenResults.classList.add("hidden");
+    appTopbar.classList.remove("hidden");
+    screenDashboard.classList.remove("hidden");
+    showLoginError("");
+
+    startHeartbeat();
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    heartbeatTimer = setInterval(() => {
+      verifyActiveSession();
+    }, 30 * 1000);
+  }
+
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  async function verifyActiveSession() {
+    if (!authToken) return;
+    try {
+      const res = await apiFetch("/api/auth/me", { auth: true });
+      if (!res.ok && (res.status === 401 || res.status === 403)) {
+        showLoginScreen(
+          res.data.error || "Сессия завершена. Войдите снова."
+        );
+      }
+    } catch (_) {
+      // Transient network hiccup — do not kick user unless server explicitly denies
+    }
+  }
+
+  async function bootstrapAuth() {
+    if (window.location.protocol === "file:") {
+      showLoginScreen("Откройте сайт через сервер (http://localhost:3000 или вашу ссылку на Render).");
+      return;
+    }
+
+    let savedToken = "";
+    try {
+      savedToken = localStorage.getItem(AUTH_TOKEN_KEY) || "";
+    } catch (_) {}
+
+    if (!savedToken) {
+      showLoginScreen("");
+      return;
+    }
+
+    authToken = savedToken;
+    btnLoginSubmit.disabled = true;
+    btnLoginLabel.textContent = "Проверка доступа...";
+    try {
+      const res = await apiFetch("/api/auth/me", { auth: true });
+      btnLoginSubmit.disabled = false;
+      btnLoginLabel.textContent = "Войти в тренажёр";
+      if (res.ok && res.data && res.data.user) {
+        await enterAuthenticatedApp(savedToken, res.data.user);
+        return;
+      }
+      showLoginScreen(res.status === 401 || res.status === 403 ? "" : res.data.error);
+    } catch (_) {
+      btnLoginSubmit.disabled = false;
+      btnLoginLabel.textContent = "Войти в тренажёр";
+      showLoginScreen("Сервер временно недоступен. Попробуйте обновить страницу.");
+    }
+  }
+
+  // ==================== DYNAMIC LABELS & DROPDOWNS ====================
+  function pluralizeQuestions(n) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return "вопрос";
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return "вопроса";
+    return "вопросов";
+  }
+
+  function updateDynamicQuestionLabels() {
+    const count = ALL_QUESTIONS.length;
+    const formatted = count.toLocaleString("ru-RU");
+    const word = pluralizeQuestions(count);
+
+    brandSubtitleCount.textContent = `База СпецЦОН • ${formatted} ${word}`;
+    optAllQuestions.textContent = `Все ${formatted} ${word} подряд (полный марафон 1–${count})`;
+    btnSearchBottomLabel.textContent = `Справочник (${formatted} ${word})`;
+    modalSearchTitle.textContent = `Справочник ПДД РК — Все ${formatted} ${word}`;
+  }
+
+  function populateTicketsAndCategories() {
+    // 1. Dynamic tickets of 40 questions covering the entire DB
+    optgroupTickets.innerHTML = "";
+    const total = ALL_QUESTIONS.length;
+    const ticketCount = Math.ceil(total / 40);
+    for (let t = 1; t <= ticketCount; t++) {
+      const start = (t - 1) * 40 + 1;
+      const end = Math.min(t * 40, total);
+      const opt = document.createElement("option");
+      opt.value = `ticket-${t}`;
+      opt.textContent = `Билет №${t} (вопросы ${start}–${end})`;
+      optgroupTickets.appendChild(opt);
+    }
+
+    // 2. Dynamic categories
     const counts = {};
     ALL_QUESTIONS.forEach((q) => {
       const cat = q.category || "Общие положения";
@@ -150,6 +425,7 @@
     return "ошибок";
   }
 
+  // ==================== DASHBOARD ====================
   function renderDashboard() {
     statTestsCompleted.textContent = appStats.testsCompleted;
 
@@ -159,7 +435,7 @@
         : 0;
     statAvgScore.textContent = avgScore;
 
-    const circumference = 2 * Math.PI * 36; // 226.19
+    const circumference = 2 * Math.PI * 36;
     const ratio = Math.min(1, Math.max(0, avgScore / 40));
     const offset = circumference * (1 - ratio);
     statDonutArc.style.strokeDashoffset = offset.toFixed(2);
@@ -260,7 +536,7 @@
 
   function buildSelectedQuestionList() {
     const setVal = selectQuestionSet.value;
-    if (setVal === "all400") {
+    if (setVal === "all") {
       return ALL_QUESTIONS.slice();
     }
     if (setVal.startsWith("ticket-")) {
@@ -275,6 +551,7 @@
     return shuffleArray(ALL_QUESTIONS).slice(0, 40);
   }
 
+  // ==================== QUIZ ENGINE ====================
   function startCustomQuiz(questionsList, mode, instantFeedback, autoExpVideo) {
     if (!questionsList || questionsList.length === 0) return;
 
@@ -343,7 +620,21 @@
 
   function renderPagination() {
     paginationStrip.innerHTML = "";
-    session.questions.forEach((q, idx) => {
+    const total = session.questions.length;
+    // For marathon mode (1402 questions), render a focused window around currentIndex so DOM stays instant
+    const maxPills = 60;
+    let startIdx = 0;
+    let endIdx = total;
+    if (total > maxPills) {
+      startIdx = Math.max(0, session.currentIndex - 20);
+      endIdx = Math.min(total, startIdx + maxPills);
+      if (endIdx - startIdx < maxPills) {
+        startIdx = Math.max(0, endIdx - maxPills);
+      }
+    }
+
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      const q = session.questions[idx];
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "page-pill";
@@ -379,9 +670,9 @@
       });
 
       paginationStrip.appendChild(btn);
-    });
+    }
 
-    const activePill = paginationStrip.children[session.currentIndex];
+    const activePill = paginationStrip.querySelector(".page-pill.current");
     if (activePill) {
       activePill.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     }
@@ -475,10 +766,11 @@
 
   function loadQuestionVideo(q, type) {
     session.videoType = type;
+    const tokenParam = authToken ? `?token=${encodeURIComponent(authToken)}` : "";
     const localSrc =
       type === "explanation"
-        ? `pdd_data/videos/${q.id}/explanation.mp4`
-        : `pdd_data/videos/${q.id}/question.mp4`;
+        ? `/pdd_data/videos/${q.id}/explanation.mp4${tokenParam}`
+        : `/pdd_data/videos/${q.id}/question.mp4${tokenParam}`;
     const remoteSrc =
       type === "explanation"
         ? q.explanation_video_url
@@ -492,8 +784,6 @@
       tabVideoQuestion.classList.add("active");
     }
 
-    // If running on a hosted domain (e.g. onrender.com) where local 428MB folder isn't pushed,
-    // use remote CDN URL directly or fallback automatically on error.
     const isHostedRemote =
       window.location.protocol.startsWith("http") &&
       !window.location.hostname.includes("localhost") &&
@@ -640,7 +930,9 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  // ==================== SEARCH MODAL ====================
   function openSearchModal() {
+    if (!currentUser) return;
     modalSearch.classList.remove("hidden");
     inputSearchQ.focus();
     renderSearchResults(inputSearchQ.value);
@@ -705,7 +997,65 @@
       .replace(/"/g, "&quot;");
   }
 
+  // ==================== EVENT LISTENERS ====================
   function bindEvents() {
+    // Login Form
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showLoginError("");
+      const login = inputLogin.value.trim();
+      const password = inputPassword.value;
+      if (!login || !password) {
+        showLoginError("Введите логин и пароль.");
+        return;
+      }
+
+      btnLoginSubmit.disabled = true;
+      btnLoginLabel.textContent = "Вход...";
+
+      try {
+        const res = await apiFetch("/api/auth/login", {
+          method: "POST",
+          body: {
+            login,
+            password,
+            deviceId: DEVICE_ID,
+            deviceLabel: DEVICE_LABEL
+          }
+        });
+        if (!res.ok) {
+          btnLoginSubmit.disabled = false;
+          btnLoginLabel.textContent = "Войти в тренажёр";
+          showLoginError(res.data.error || "Ошибка входа.");
+          return;
+        }
+        inputPassword.value = "";
+        await enterAuthenticatedApp(res.data.token, res.data.user);
+      } catch (_) {
+        btnLoginSubmit.disabled = false;
+        btnLoginLabel.textContent = "Войти в тренажёр";
+        showLoginError("Не удалось подключиться к серверу. Проверьте интернет.");
+      }
+    });
+
+    btnTogglePass.addEventListener("click", () => {
+      const isPass = inputPassword.type === "password";
+      inputPassword.type = isPass ? "text" : "password";
+    });
+
+    btnLogout.addEventListener("click", async () => {
+      if (authToken) {
+        await apiFetch("/api/auth/logout", { method: "POST", auth: true }).catch(() => {});
+      }
+      showLoginScreen("");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && authToken) {
+        verifyActiveSession();
+      }
+    });
+
     document.querySelectorAll('input[name="test-mode"]').forEach((radio) => {
       radio.addEventListener("change", syncModeRadioWithCheckboxes);
     });
@@ -848,6 +1198,8 @@
     });
 
     window.addEventListener("keydown", (e) => {
+      if (!currentUser) return;
+
       if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || e.key === "л" || e.key === "Л")) {
         e.preventDefault();
         openSearchModal();
@@ -883,5 +1235,7 @@
     });
   }
 
-  init();
+  bindEvents();
+  syncModeRadioWithCheckboxes();
+  bootstrapAuth();
 })();

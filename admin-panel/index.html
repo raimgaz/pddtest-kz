@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PDDTest.KZ — Админ-панель управления доступом</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ==================== ADMIN LOGIN SCREEN ==================== -->
+  <main id="admin-login-screen" class="auth-shell">
+    <div class="auth-wrap">
+      <div class="brand-row">
+        <div class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">PDDTest<span class="brand-accent">.Admin</span></div>
+          <div class="brand-sub">Управление аккаунтами и привязкой устройств</div>
+        </div>
+      </div>
+
+      <div class="bezel-outer">
+        <div class="bezel-inner auth-card">
+          <h1 class="auth-title">Вход для администратора</h1>
+          <p class="auth-subtitle">Подключитесь к серверу тренажёра, чтобы создавать логины и сбрасывать устройства</p>
+
+          <div id="admin-login-error" class="alert-error hidden"></div>
+
+          <form id="admin-login-form" class="form-stack">
+            <div class="field">
+              <label for="input-api-url" class="field-label">Адрес основного сайта (API)</label>
+              <input id="input-api-url" type="url" class="field-input" placeholder="https://pddtest-kz.onrender.com" required />
+            </div>
+
+            <div class="field">
+              <label for="input-admin-login" class="field-label">Логин администратора</label>
+              <input id="input-admin-login" type="text" class="field-input" placeholder="admin" autocomplete="username" required />
+            </div>
+
+            <div class="field">
+              <label for="input-admin-pass" class="field-label">Пароль администратора</label>
+              <input id="input-admin-pass" type="password" class="field-input" placeholder="Введите пароль" autocomplete="current-password" required />
+            </div>
+
+            <button id="btn-admin-login" type="submit" class="btn-primary btn-full">
+              <span>Войти в панель</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"></path>
+                <path d="m12 5 7 7-7 7"></path>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== ADMIN DASHBOARD ==================== -->
+  <div id="admin-app" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-row compact">
+          <div class="brand-mark">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">PDDTest<span class="brand-accent">.Admin</span></div>
+            <div id="connected-server-label" class="brand-sub"></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <span id="storage-mode-badge" class="pill-badge">Хранилище: ...</span>
+          <button id="btn-refresh-all" class="btn-secondary" type="button">Обновить</button>
+          <button id="btn-admin-logout" class="btn-ghost-danger" type="button">Выйти</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Storage Warning Banner (shown only if Render uses local JSON instead of Postgres) -->
+      <div id="storage-warning" class="storage-warning hidden">
+        <strong>Внимание:</strong> Сервер работает на локальном файле <code>users.json</code>. На бесплатном тарифе Render после перезапуска контейнера локальные файлы сбрасываются. Подключите бесплатную базу <strong>PostgreSQL</strong> (переменная <code>DATABASE_URL</code>), чтобы созданные аккаунты сохранялись навсегда.
+      </div>
+
+      <!-- Stats Bento -->
+      <section class="stats-grid">
+        <div class="bezel-outer">
+          <div class="bezel-inner stat-card">
+            <div class="stat-label">Всего аккаунтов</div>
+            <div id="stat-total-users" class="stat-value">0</div>
+          </div>
+        </div>
+        <div class="bezel-outer">
+          <div class="bezel-inner stat-card">
+            <div class="stat-label">Активных доступов</div>
+            <div id="stat-active-users" class="stat-value stat-green">0</div>
+          </div>
+        </div>
+        <div class="bezel-outer">
+          <div class="bezel-inner stat-card">
+            <div class="stat-label">Привязано устройств (1/1)</div>
+            <div id="stat-bound-devices" class="stat-value stat-blue">0</div>
+          </div>
+        </div>
+        <div class="bezel-outer">
+          <div class="bezel-inner stat-card">
+            <div class="stat-label">Вопросов в базе ПДД</div>
+            <div id="stat-total-questions" class="stat-value">0</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Split: Create User Form + Users List -->
+      <div class="workspace-grid">
+        
+        <!-- Left: Create Account Card -->
+        <aside class="create-column">
+          <div class="bezel-outer">
+            <div class="bezel-inner panel-card">
+              <h2 class="section-heading">Новый аккаунт</h2>
+              <p class="section-desc">Каждый аккаунт автоматически блокируется за первым вошедшим устройством (макс. 1 устройство).</p>
+
+              <div id="create-error" class="alert-error hidden"></div>
+
+              <form id="create-user-form" class="form-stack">
+                <div class="field">
+                  <label for="new-login" class="field-label">Логин ученика</label>
+                  <input id="new-login" type="text" class="field-input" placeholder="Например: alikhan01" required />
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="new-password" class="field-label">Пароль</label>
+                    <button id="btn-gen-pass" type="button" class="btn-link">Сгенерировать</button>
+                  </div>
+                  <input id="new-password" type="text" class="field-input mono-input" placeholder="Минимум 4 символа" required />
+                </div>
+
+                <div class="field">
+                  <label for="new-note" class="field-label">Имя / комментарий (необязательно)</label>
+                  <input id="new-note" type="text" class="field-input" placeholder="Например: Алия • оплата 30 дней" />
+                </div>
+
+                <div class="field">
+                  <label for="new-expiry" class="field-label">Срок действия доступа</label>
+                  <select id="new-expiry" class="field-input">
+                    <option value="">Бессрочно</option>
+                    <option value="7">7 дней</option>
+                    <option value="14">14 дней</option>
+                    <option value="30" selected>30 дней</option>
+                    <option value="90">90 дней</option>
+                    <option value="365">1 год</option>
+                  </select>
+                </div>
+
+                <button id="btn-create-user" type="submit" class="btn-primary btn-full">
+                  <span>Создать доступ</span>
+                </button>
+              </form>
+
+              <!-- Copyable credentials box after creation -->
+              <div id="created-creds-box" class="creds-box hidden">
+                <div class="creds-box-title">Аккаунт создан — отправьте ученику:</div>
+                <pre id="created-creds-text" class="creds-pre"></pre>
+                <button id="btn-copy-creds" type="button" class="btn-secondary btn-full">Скопировать данные для входа</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right: Users Directory -->
+        <section class="list-column">
+          <div class="bezel-outer">
+            <div class="bezel-inner panel-card">
+              <div class="list-toolbar">
+                <div>
+                  <h2 class="section-heading">Список аккаунтов</h2>
+                  <p id="users-count-subtitle" class="section-desc">Загрузка...</p>
+                </div>
+
+                <div class="search-filter-group">
+                  <input id="input-user-search" type="search" class="field-input search-input" placeholder="Поиск по логину, имени или устройству..." />
+                  <div class="filter-pills">
+                    <button type="button" class="filter-pill active" data-filter="all">Все</button>
+                    <button type="button" class="filter-pill" data-filter="bound">1/1 устр.</button>
+                    <button type="button" class="filter-pill" data-filter="free">Свободные</button>
+                    <button type="button" class="filter-pill" data-filter="blocked">Блок/Истёк</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="users-list-container" class="users-list"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: EDIT PASSWORD / NOTE / EXPIRY ==================== -->
+  <div id="edit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="edit-modal-title" class="modal-title">Редактирование аккаунта</h3>
+        <button id="btn-close-edit" type="button" class="btn-icon-close">&times;</button>
+      </div>
+      <form id="edit-user-form" class="form-stack modal-body">
+        <input id="edit-user-id" type="hidden" />
+        <div class="field">
+          <div class="field-label-row">
+            <label for="edit-password" class="field-label">Новый пароль (оставьте пустым, чтобы не менять)</label>
+            <button id="btn-gen-edit-pass" type="button" class="btn-link">Сгенерировать</button>
+          </div>
+          <input id="edit-password" type="text" class="field-input mono-input" placeholder="Новый пароль..." />
+        </div>
+        <div class="field">
+          <label for="edit-note" class="field-label">Комментарий / имя</label>
+          <input id="edit-note" type="text" class="field-input" />
+        </div>
+        <div class="field">
+          <label for="edit-expiry" class="field-label">Продлить / изменить срок</label>
+          <select id="edit-expiry" class="field-input">
+            <option value="keep">Не менять текущий срок</option>
+            <option value="unlimited">Сделать бессрочным</option>
+            <option value="7">+7 дней от сегодня</option>
+            <option value="30">+30 дней от сегодня</option>
+            <option value="90">+90 дней от сегодня</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-cancel-edit" type="button" class="btn-secondary">Отмена</button>
+          <button type="submit" class="btn-primary">Сохранить изменения</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="config.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
